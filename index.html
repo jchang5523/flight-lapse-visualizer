@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Replay a year of your flights on a 3D globe. Your flights stay in your browser.">
+<title>Flight Lapse Visualizer</title>
+<style>
+@font-face{font-family:Geist;font-weight:100 900;font-display:swap;src:url(assets/geist.woff2) format("woff2")}
+[hidden]{display:none!important}
+:root{color-scheme:dark;--bg:#04070b;--pan:rgba(10,17,25,.88);--line:#22313f;--ink:#eef4f9;--soft:#93a6b8;--sky:#62c6ff;--work:#ff9b57;--hi:#132536}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.4 Geist,"Helvetica Neue",Arial,sans-serif;overflow:hidden;font-variant-numeric:tabular-nums}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.pan{position:fixed;background:var(--pan);border:1px solid var(--line);border-radius:6px;z-index:2}
+h1{margin:0;font-size:16px;font-weight:600}
+#side{left:16px;top:16px;bottom:172px;width:276px;display:flex;flex-direction:column}
+.head{padding:14px 16px 12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.head span{color:var(--soft)}
+#close,#open,#ttl{display:none}
+#list{overflow-y:auto;flex:1;padding:6px;scrollbar-width:thin;scrollbar-color:#2b3f51 transparent}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;border-radius:6px}
+#list button{display:grid;grid-template-columns:3px minmax(0,1fr) auto;gap:0 11px;width:100%;text-align:left;padding:8px 10px 8px 6px;align-items:center;border-radius:4px;min-height:48px}
+#list i{grid-row:1/3;height:30px;border-radius:2px;background:#2f4558}
+#list b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list small{grid-column:2;color:var(--soft);font-size:13px}
+#list em{grid-row:1/3;grid-column:3;font-style:normal;font-size:13px;color:var(--work)}
+#list .done i{background:var(--sky)}#list .done.w i{background:var(--work)}
+#list .on{background:var(--hi)}
+#card{right:16px;top:16px;width:300px}
+.leg{padding:14px 16px 16px}
+.top{display:flex;justify-content:space-between;gap:10px;color:var(--soft)}
+.top b,.ends b{color:var(--ink);font-weight:500}
+.codes{display:grid;grid-template-columns:auto minmax(30px,1fr) auto;gap:14px;align-items:center;margin-top:12px}
+.codes strong{font-size:34px;line-height:1;font-weight:600;letter-spacing:-.01em}
+.prog{height:2px;background:#2b3f51;position:relative}
+#pf{position:absolute;inset:0 auto 0 0;background:var(--c)}
+#pi{position:absolute;top:-10px;width:22px;height:22px;margin-left:-11px;fill:var(--c)}
+.ends{display:flex;justify-content:space-between;gap:12px;margin-top:8px}
+.ends div:last-child{text-align:right}.ends span{display:block;color:var(--soft);font-size:13px}
+.stats{display:flex;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--line)}
+.stats span{display:block;color:var(--soft);font-size:13px}.stats b{font-size:18px;font-weight:600}
+#dock{left:16px;right:16px;bottom:16px;height:140px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 20px;padding:14px 18px 10px;align-items:center}
+.ctl{display:flex;gap:6px;align-items:center}
+.ctl button{width:44px;height:44px;display:grid;place-items:center}
+button svg{width:20px;height:20px;fill:currentColor}
+.ctl button:hover,#list button:hover{background:var(--hi)}
+.ctl #play{background:var(--ink);color:#07101a;border-radius:50%;width:48px;height:48px}.ctl #play:hover{background:#fff}
+.ctl #speed{font-weight:500;width:50px}
+#time{position:relative;height:112px}
+#mon{position:absolute;inset:0;display:grid;grid-template-columns:31fr 28fr 31fr 30fr 31fr 30fr 31fr 31fr 30fr 31fr 30fr 31fr}
+#mon span{border-left:1px solid #1b2936;padding-left:6px;font-size:13px;color:var(--soft);display:flex;align-items:flex-end;line-height:1}
+#mon u{text-decoration:none}
+#bars i{position:absolute;top:36px;height:34px;min-width:6px;border-radius:2px;background:#29475e}
+#bars .w{background:#6b452c}#bars .done{background:var(--sky)}#bars .done.w{background:var(--work)}
+#now{position:absolute;top:20px;bottom:20px;width:2px;margin-left:-1px;background:#fff}
+#now span{position:absolute;bottom:100%;left:50%;transform:translateX(var(--sx,-50%));background:#fff;color:#07101a;font-weight:600;font-size:13px;padding:1px 7px;border-radius:3px;white-space:nowrap}
+#bar{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+#time:focus-within{outline:2px solid var(--sky);outline-offset:4px;border-radius:4px}
+:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+.lab{position:fixed;left:0;top:0;z-index:1;pointer-events:none;text-align:center;font-weight:600;font-size:15px;line-height:1.15;text-shadow:0 0 4px #04070b,0 0 8px #04070b,0 1px 2px #04070b;white-space:nowrap}
+.lab span{display:block;font-weight:400;font-size:13px;color:#c6d5e2}
+#msg{position:fixed;inset:44% 20px auto;text-align:center;color:var(--soft);z-index:1}
+@media(max-width:1020px){
+#side{display:none;z-index:5;inset:0;width:auto;border:0;border-radius:0;background:#080e15;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+#side.show{display:flex}#close{display:grid;place-items:center;width:44px;height:44px;margin:-8px}.head span{margin-left:auto;margin-right:18px}
+#open{display:flex;align-items:center;gap:8px;position:fixed;z-index:3;top:calc(12px + env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));height:44px;padding:0 14px;background:var(--pan);border:1px solid var(--line);font-weight:500}
+#ttl{display:block;position:fixed;z-index:1;top:calc(21px + env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));font-size:18px;font-weight:600;text-shadow:0 0 8px #04070b}
+#dock{left:0;right:0;bottom:0;height:auto;border-width:1px 0 0;border-radius:0;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.ctl{justify-content:space-between;order:2;max-width:340px;width:100%;margin-inline:auto}
+#time{height:78px}#bars i{top:28px;height:26px;min-width:4px}#now{bottom:17px}#mon span{padding-left:3px}#mon u{display:none}
+#card{left:0;right:0;top:auto;width:auto;bottom:var(--dock,164px);border-width:1px 0 0;border-radius:0}
+.leg{padding:12px 16px}.codes strong{font-size:30px}.stats{padding:8px 16px}.stats div{display:flex;gap:6px;align-items:baseline}.stats b{font-size:15px}
+}
+select{font:inherit;color:inherit;background:#132536;border:1px solid var(--line);border-radius:6px;min-height:34px;padding:0 6px}select:disabled{appearance:none;background:none;border-color:transparent;opacity:1;color:var(--soft);padding:0;min-height:0}
+.head{gap:10px}#cnt{margin-left:auto}.cta{padding:10px 12px;border-bottom:1px solid var(--line)}.cta .btn{width:100%}
+.btn{display:inline-grid;place-items:center;min-height:44px;padding:0 14px;border:1px solid #34495c;border-radius:6px;font-weight:500;background:#101c28}.btn:hover{background:#1a2c3d}.pri{background:var(--ink);color:#07101a;border-color:var(--ink)}.pri:hover{background:#fff}
+#ed2,#tb1{display:none}
+dialog{border:1px solid var(--line);border-radius:8px;background:#0a1119;color:var(--ink);width:min(860px,calc(100vw - 32px));height:min(780px,calc(100dvh - 32px));max-width:none;max-height:none;padding:0;overflow:hidden;font-size:16px}dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:rgba(2,5,8,.7)}
+.ehead{display:flex;justify-content:space-between;align-items:center;padding:14px 20px 10px}h2,h3{margin:0;font-weight:600}h2{font-size:22px}h3{font-size:17px}
+.tabs{display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--line)}.tabs button{min-height:44px;padding:0 12px;border-radius:0;color:var(--soft);font-weight:500;border-bottom:2px solid transparent}.tabs [aria-pressed=true]{color:var(--ink);border-color:var(--sky)}
+.ebody{overflow-y:auto;flex:1;padding:18px 20px 28px;scrollbar-color:#2b3f51 transparent}.ebody p{margin:0 0 14px;max-width:66ch}.ebody .note{color:var(--soft)}
+.ebody label{display:block;font-size:14px;color:var(--soft)}.ebody input:not([type=file]),.ebody textarea,.ebody label select{display:block;width:100%;margin-top:4px;min-height:44px;font:400 16px/1.4 inherit;font-family:inherit;color:var(--ink);background:#060b11;border:1px solid #34495c;border-radius:6px;padding:9px 11px}.ebody textarea{font-size:16px;font-family:ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.ebody ::placeholder{color:#7b8d9d}.ebody small{display:block;min-height:20px;font-size:13px;color:var(--sky);padding-top:2px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px}.two{grid-column:span 2}summary{cursor:pointer;padding:10px 0;font-weight:500}
+.acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}.err{color:#ffb27d}
+.fr{display:grid;grid-template-columns:112px 104px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}.fr.on{background:var(--hi)}.fr span,.fr em{color:var(--soft);font-style:normal}.fr em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fr b{font-weight:500}
+.ebody pre{background:#060b11;border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin:0 0 14px;font:400 14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow:auto}#pr pre{white-space:pre-wrap;max-height:230px;margin-bottom:26px}
+#pr article>div{display:flex;justify-content:space-between;align-items:center;gap:12px}#pr p{color:var(--soft);margin:2px 0 10px}.ebody ul{margin:10px 0;padding-left:20px;max-width:66ch}.ebody li{margin-bottom:8px}
+.file{position:relative;color:var(--ink)!important;font-size:16px!important;cursor:pointer;display:inline-grid!important}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}.file:focus-within{outline:2px solid var(--sky);outline-offset:2px}
+@media(max-width:1020px){
+#ttl{position:static}#tb1{display:flex;gap:8px;align-items:center;position:fixed;z-index:3;top:calc(12px + env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));height:44px}
+#ed2{display:block;position:fixed;z-index:3;top:calc(12px + env(safe-area-inset-top,0px));right:calc(max(16px,env(safe-area-inset-right,0px)) + 52px);height:44px;padding:0 13px;background:var(--ink);color:#07101a;font-weight:500}
+#open{width:44px;padding:0;font-size:0;justify-content:center;gap:0}#ttl{font-size:16px}#close{margin:-8px}.cta{display:none}}
+@media(max-width:600px){dialog{width:100vw;height:100dvh;border:0;border-radius:0;margin:0}.ehead{padding-top:calc(12px + env(safe-area-inset-top,0px))}.ehead,.tabs{padding-inline:16px}.ebody{padding-inline:16px}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}.g3>:first-child{grid-column:1/-1}.fr{grid-template-columns:minmax(0,1fr) auto auto;gap:2px 8px}.fr span{grid-column:1}.fr b{grid-column:1;grid-row:1}.fr em{grid-column:1}.fr .btn{grid-row:1/4;grid-column:2}.fr .btn:last-child{grid-column:3}}
+#pr .btn{flex:none;white-space:nowrap}
+</style>
+</head>
+<body>
+<canvas id="gl" role="img" aria-label="3D globe"></canvas>
+<div id="tb1"><span id="ttl">Flights</span><select class="yr" aria-label="Year"></select></div><button class="edb" id="ed2" data-s="Add yours">Add yours</button>
+<div id="msg">Loading the globe</div>
+<div class="lab" id="la" hidden></div><div class="lab" id="lb" hidden></div>
+<button id="open"><svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zM4 11h16v2H4zM4 16h16v2H4z"/></svg>Trips</button>
+<section class="pan" id="side" aria-label="Trips"><div class="head"><h1 id="h1">Flights</h1><select class="yr" aria-label="Year"></select><span id="cnt"></span><button id="close" aria-label="Close trips"><svg viewBox="0 0 24 24"><path d="M6.400 5 12 10.600 17.600 5 19 6.400 13.400 12 19 17.600 17.600 19 12 13.400 6.400 19 5 17.600 10.600 12 5 6.400z"/></svg></button></div><div class="cta"><button class="edb btn pri" data-s="Add your flights">Add your flights</button></div><div id="list"></div></section>
+<section class="pan" id="card" aria-label="Current flight"><div class="leg"><div class="top"><b id="air"></b><span id="day"></span></div>
+<div class="codes"><strong id="ca"></strong><div class="prog"><div id="pf"></div><svg id="pi" viewBox="-16 -16 32 32"><path transform="rotate(90)" d="M0-15C1.700-15 2.200-11.500 2.200-8.500L2.200-4.200 14.500 4.200 14.500 6.600 2.200 3 1.700 10 5.200 12.800 5.200 14.500 0 13.200-5.200 14.500-5.200 12.800-1.700 10-2.200 3-14.500 6.600-14.500 4.200-2.200-4.200-2.200-8.500C-2.200-11.500-1.700-15 0-15Z"/></svg></div><strong id="cb"></strong></div>
+<div class="ends"><div><b id="na"></b><span id="ta"></span></div><div><b id="nb"></b><span id="tb"></span></div></div></div>
+<div class="stats"><div><b id="s1"></b><span id="ofn"></span></div><div><b id="s2"></b><span>miles</span></div><div><b id="s3"></b><span>airports</span></div></div></section>
+<section class="pan" id="dock" aria-label="Playback"><div class="ctl">
+<button id="prev" aria-label="Previous flight"><svg viewBox="0 0 24 24"><path d="M6 5h2.200v14H6zM19 5v14L9 12z"/></svg></button>
+<button id="play" aria-label="Pause"><svg viewBox="0 0 24 24"><path id="pp" d=""/></svg></button>
+<button id="next" aria-label="Next flight"><svg viewBox="0 0 24 24"><path d="M15.800 5H18v14h-2.200zM5 5l10 7-10 7z"/></svg></button>
+<button id="speed" aria-label="Playback speed">1×</button></div>
+<div id="time"><div id="mon"></div><div id="bars"></div><div id="now"><span id="hd"></span></div><input id="bar" type="range" min="0" max="365" step="0.1" value="0" aria-label="Date"></div></section>
+<dialog id="ed" aria-labelledby="edh"><div class="ehead"><h2 id="edh">Your flights</h2><button id="edx" class="btn pri">Done</button></div>
+<div class="tabs" role="group" aria-label="Sections"><button data-t="f" aria-pressed="true">Flights</button><button data-t="i" aria-pressed="false">Import</button><button data-t="a" aria-pressed="false">Ask your AI</button></div>
+<div class="ebody">
+<section data-p="f"><p class="note" id="fn"></p>
+<form id="ff" novalidate><div class="g3"><label>Date<input id="fd" type="date" min="1950-01-01" max="2099-12-31"></label><label>From<input id="fa" list="apl" autocomplete="off" autocapitalize="characters" placeholder="Code or city"><small id="fah"></small></label><label>To<input id="fb" list="apl" autocomplete="off" autocapitalize="characters" placeholder="Code or city"><small id="fbh"></small></label></div>
+<datalist id="apl"></datalist>
+<details><summary>Flight number, times and trip name</summary><div class="g3"><label>Flight<input id="fn1" placeholder="Airline and number"></label><label>Departs<input id="fdep" placeholder="2:15 PM"></label><label>Arrives<input id="farr" placeholder="4:50 PM"></label><label>Type<select id="fty"><option value="personal">Personal</option><option value="work">Work</option></select></label><label class="two">Trip name<input id="ftr" placeholder="Named from the farthest stop if blank"></label></div></details>
+<div class="acts"><button class="btn pri" id="fs">Add flight</button><button class="btn" type="button" id="fc" hidden>Cancel edit</button><span class="err" id="fe" aria-live="polite"></span></div></form>
+<div id="fl"></div>
+<div class="acts" id="fx"><button class="btn" id="cc">Copy as spreadsheet</button><button class="btn" id="dl">Download CSV</button><button class="btn" id="cl">Remove all flights</button><span id="fm" aria-live="polite"></span></div></section>
+<section data-p="i" hidden><p>Paste a table from your AI or a spreadsheet, or choose a CSV file. The first row needs the column names. Only date, from and to are required.</p>
+<pre class="ex">date,from,to,flight,departs,arrives,type,trip
+2026-03-06,DEN,SEA,Sample Air 101,8:05 AM,10:02 AM,personal,Seattle</pre>
+<label>Flights<textarea id="imp" rows="9" spellcheck="false" placeholder="Paste here"></textarea></label>
+<div class="acts"><label class="btn file">Choose a CSV file<input type="file" id="fi" accept=".csv,.tsv,.txt,text/csv,text/plain"></label></div>
+<div id="ir" aria-live="polite"></div>
+<div class="acts" id="ia" hidden><button class="btn pri" id="ip">Replace my flights</button><button class="btn" id="im">Add to my flights</button></div></section>
+<section data-p="a" hidden><p>Your AI can do the searching. Copy the prompt that fits, then paste its answer into Import.</p><div id="pr"></div>
+<h3>Tips for a complete list</h3><ul id="ti"></ul></section>
+</div></dialog>
+<script src="assets/three.min.js"></script>
+<script src="assets/topojson.min.js"></script>
+<script>
+{
+const PROMPTS=[["If your AI can read your email", "Works with assistants connected to Gmail or Outlook. Change the year first.", "Find every flight I took in 2026 by searching my email.\n\nSearch the whole year plus the last three months of 2025, because flights are often booked early. Look for:\n- airline confirmations, e-tickets, check-in reminders, gate changes and \"how was your flight\" surveys\n- bookings made through travel sites, credit card travel portals and company travel agencies\n- itineraries that someone forwarded to me\n\nSearch month by month, and open the emails instead of relying on previews. If a booking changed, use the latest version. Leave out bookings that were canceled or refunded, flights booked for other people, and flights I haven't taken yet.\n\nReply with one CSV code block and nothing inside it except the table. Use exactly this header row:\ndate,from,to,flight,departs,arrives,type,trip\n\nRules:\n- One row per takeoff. A trip with a connection is two rows.\n- date: the local departure date, written YYYY-MM-DD.\n- from and to: three-letter airport codes, such as ORD.\n- flight: airline name and number, such as Sample Air 101.\n- departs and arrives: local times such as 2:15 PM. If it lands on a later day, write it in quotes with the date, such as \"7:40 AM, Mar 9\".\n- type: work or personal. If you can't tell, write personal and tell me which rows you guessed.\n- trip: a short name for the trip, the same on every flight in it.\n- List flights in the order I flew them.\n- Leave a cell blank if you don't know. Never guess a flight number, time or airport.\n- Leave out confirmation codes, ticket numbers and payment details.\n\nAfter the table, list:\n1. flights with a booking but no sign that I actually flew\n2. gaps where one flight lands in one city and the next leaves from another\n3. months where you found nothing"], ["If your AI can’t read your email", "Paste in confirmation emails, or upload screenshots of your airline app’s past trips.", "I'm going to give you flight confirmations, screenshots or past-trip lists. Turn them into one table of the flights I took.\n\nCombine duplicates that describe the same flight. If two sources disagree, use the most recent one and tell me. Skip canceled flights and flights for other passengers.\n\nReply with one CSV code block and nothing inside it except the table. Use exactly this header row:\ndate,from,to,flight,departs,arrives,type,trip\n\nRules:\n- One row per takeoff. A trip with a connection is two rows.\n- date: the local departure date, written YYYY-MM-DD.\n- from and to: three-letter airport codes, such as ORD.\n- flight: airline name and number, such as Sample Air 101.\n- departs and arrives: local times such as 2:15 PM. If it lands on a later day, write it in quotes with the date, such as \"7:40 AM, Mar 9\".\n- type: work or personal. If you can't tell, write personal and tell me which rows you guessed.\n- trip: a short name for the trip, the same on every flight in it.\n- List flights in the order I flew them.\n- Leave a cell blank if you don't know. Never guess a flight number, time or airport.\n- Leave out confirmation codes, ticket numbers and payment details.\n\nAfter the table, list anything you couldn't read or weren't sure about. If I say I have more to send, add the new flights and give me the full table again."], ["To double-check the list", "Paste this after you get a table back.", "Check the flight table you just gave me before I use it.\n\n1. Follow my location from row to row. Point out any place where I land in one city and leave from another, and ask me how I got there.\n2. Point out any trip with an outbound flight but no return.\n3. Look for duplicates, and for the same flight listed under two airline codes.\n4. Check each row against its source. Tell me which rows come from a booking only, with no check-in, boarding or survey email.\n5. Check that every airport code is real and matches the city in the source.\n\nAsk me about the problems first. Then give me the corrected table in the same CSV format."]],TIPS=["Check your work email too. Trips booked by an employer often never reach a personal inbox.", "Airline apps usually list past trips, which helps fill gaps the email search leaves.", "A booking doesn’t prove you flew. Skim the list for trips you changed or skipped.", "Remove confirmation codes and ticket numbers before you paste emails into an AI.", "Got to your next city by car, train or boat? Leave it out. The plane will start again from the next airport."];
+const $=id=>document.getElementById(id),T=THREE,V=(x,y,z)=>new T.Vector3(x,y,z),rad=Math.PI/180;
+const MON='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ll=(lo,la,r=1)=>V(Math.cos(la*rad)*Math.cos(lo*rad)*r,Math.sin(la*rad)*r,-Math.cos(la*rad)*Math.sin(lo*rad)*r);
+const ease=t=>t<.5?2*t*t:1-2*(1-t)**2,mix=(a,b,t)=>a+(b-a)*t,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let A={},F=[],N=0,Y=0,L=365,trips=[],rows=[],bars=[],dots={},SEG=120,gap=.3,mine=null,saveOk=true;
+let pos=0,hold=.35,run=!still,sp=1,W=0,H=0,last=0,cam=null,dist=2,tilt=.5,open=1.2,yaw=0,pit=0,zoom=1,mark=5.5,scrub=null,drag=false,ready=false;
+// Made-up flights shown until a visitor adds their own
+const SAMPLE=[
+{"date": "2026-01-16", "from": "DEN", "to": "SLC", "flight": "Sample Air 101", "departs": "", "arrives": "", "type": "personal", "trip": "Salt Lake City"},
+{"date": "2026-01-19", "from": "SLC", "to": "DEN", "flight": "Sample Air 102", "departs": "", "arrives": "", "type": "personal", "trip": "Salt Lake City"},
+{"date": "2026-03-03", "from": "DEN", "to": "JFK", "flight": "Sample Air 103", "departs": "", "arrives": "", "type": "work", "trip": "New York"},
+{"date": "2026-03-06", "from": "JFK", "to": "DEN", "flight": "Sample Air 104", "departs": "", "arrives": "", "type": "work", "trip": "New York"},
+{"date": "2026-05-08", "from": "DEN", "to": "LAX", "flight": "Sample Air 105", "departs": "", "arrives": "", "type": "personal", "trip": "Tokyo"},
+{"date": "2026-05-08", "from": "LAX", "to": "HND", "flight": "Sample Air 106", "departs": "", "arrives": "", "type": "personal", "trip": "Tokyo"},
+{"date": "2026-05-19", "from": "HND", "to": "LAX", "flight": "Sample Air 107", "departs": "", "arrives": "", "type": "personal", "trip": "Tokyo"},
+{"date": "2026-05-19", "from": "LAX", "to": "DEN", "flight": "Sample Air 108", "departs": "", "arrives": "", "type": "personal", "trip": "Tokyo"},
+{"date": "2026-07-02", "from": "DEN", "to": "SEA", "flight": "Sample Air 109", "departs": "", "arrives": "", "type": "personal", "trip": "Seattle"},
+{"date": "2026-07-06", "from": "SEA", "to": "DEN", "flight": "Sample Air 110", "departs": "", "arrives": "", "type": "personal", "trip": "Seattle"},
+{"date": "2026-09-12", "from": "DEN", "to": "JFK", "flight": "Sample Air 111", "departs": "", "arrives": "", "type": "personal", "trip": "Lisbon"},
+{"date": "2026-09-12", "from": "JFK", "to": "LIS", "flight": "Sample Air 112", "departs": "", "arrives": "", "type": "personal", "trip": "Lisbon"},
+{"date": "2026-09-24", "from": "LIS", "to": "JFK", "flight": "Sample Air 113", "departs": "", "arrives": "", "type": "personal", "trip": "Lisbon"},
+{"date": "2026-09-24", "from": "JFK", "to": "DEN", "flight": "Sample Air 114", "departs": "", "arrives": "", "type": "personal", "trip": "Lisbon"},
+{"date": "2026-11-10", "from": "DEN", "to": "ORD", "flight": "Sample Air 115", "departs": "", "arrives": "", "type": "work", "trip": "Chicago"},
+{"date": "2026-11-12", "from": "ORD", "to": "DEN", "flight": "Sample Air 116", "departs": "", "arrives": "", "type": "work", "trip": "Chicago"}];
+let R3;
+try{R3=new T.WebGLRenderer({canvas:$('gl'),antialias:true})}catch(e){$('msg').textContent='This browser could not start 3D graphics. The trip details still work.'}
+const sc=new T.Scene(),cm=new T.PerspectiveCamera(35,1,.01,60),grp=new T.Group();sc.background=new T.Color('#04070b');sc.add(grp);
+sc.add(new T.HemisphereLight('#cfe6ff','#1c2a38',.85));const sun=new T.DirectionalLight('#ffffff',.95);sc.add(sun,sun.target);
+const miles=(a,b)=>ll(A[a][1],A[a][2]).angleTo(ll(A[b][1],A[b][2]))*3958.8,near=(a,b)=>a===b||miles(a,b)<70;
+// Oldest first. On one day, follow the airports, since local times can run backwards across time zones.
+function order(l){const s=l.map((f,i)=>[f,i]).sort((x,y)=>x[0].date<y[0].date?-1:x[0].date>y[0].date?1:x[1]-y[1]).map(x=>x[0]),out=[];
+while(s.length){const d=s[0].date,day=[];while(s.length&&s[0].date===d)day.push(s.shift());while(day.length){const p=out[out.length-1];let k=p?day.findIndex(f=>f.from===p.to):-1;if(k<0)k=day.findIndex(f=>!day.some(g=>g!==f&&g.to===f.from));out.push(day.splice(Math.max(0,k),1)[0])}}return out}
+function group(){
+const ct={};for(const f of F)for(const c of[f.a,f.b])ct[c]=(ct[c]||0)+1;
+let home=F[0].a,best=-1;for(const c in ct){let n=0;for(const k in ct)if(near(c,k))n+=ct[k];if(n>best||(n===best&&c===F[0].a)){best=n;home=c}}
+trips=[];F.forEach((f,i)=>{const c=trips[trips.length-1],p=F[i-1],same=c&&f.trip&&f.trip===c.name;
+if(!c||(!same&&((f.trip&&c.name)||near(p.b,home)||f.n-p.n>60)))trips.push({i,e:i,name:f.trip,w:f.w});else{c.e=i;c.name=c.name||f.trip;c.w=c.w||f.w}});
+for(const t of trips){let far=0,c=F[t.i].b;for(let k=t.i;k<=t.e;k++)for(const x of[F[k].a,F[k].b]){const m=miles(home,x);if(m>far){far=m;c=x}}t.back=!t.name&&t.i===t.e&&near(F[t.i].b,home);t.t=t.name||(t.back?'Flight home':A[c][0])}}
+function build(year,keep){
+const all=order(mine||SAMPLE),ys=[...new Set(all.map(f=>+f.date.slice(0,4)))];Y=ys.includes(year)?year:ys[ys.length-1];L=Y%4?365:366;
+F=all.filter(f=>+f.date.slice(0,4)===Y).map(f=>{const[y,m,d]=f.date.split('-').map(Number);return{d:MON[m-1]+' '+d,a:f.from,b:f.to,no:f.flight||'Flight',dep:f.departs||'',arr:f.arrives||'',trip:f.trip||'',w:f.type==='work',n:Math.round((Date.UTC(y,m-1,d)-Date.UTC(y,0,1))/864e5)+.5}});N=F.length;group();
+$('list').innerHTML=trips.map((t,k)=>`<button data-k="${k}" class="${t.w?'w':''}"><i></i><b>${esc(t.t)}</b><small>${F[t.i].d}${F[t.e].d!==F[t.i].d?' to '+F[t.e].d:''}</small><em>${t.w?'Work':''}</em></button>`).join('');
+$('bars').innerHTML=trips.map(t=>`<i class="${t.w?'w':''}" style="left:${(F[t.i].n-.5)*100/L}%;width:${(F[t.e].n-F[t.i].n+1)*100/L}%"></i>`).join('');
+rows=[...$('list').children];bars=[...$('bars').children];
+const nt=trips.filter(t=>!t.back).length;$('cnt').textContent=nt+(nt===1?' trip':' trips');$('ofn').textContent=`of ${N} flight${N===1?'':'s'}`;$('ttl').textContent=$('h1').textContent=mine?'Flights':'Sample flights';
+document.querySelectorAll('.yr').forEach(s=>{s.innerHTML=ys.map(y=>`<option${y===Y?' selected':''}>${y}</option>`).join('');s.disabled=ys.length<2});
+document.querySelectorAll('.edb').forEach(b=>b.textContent=mine?'Edit flights':b.dataset.s);
+$('bar').max=L;$('bar').setAttribute('aria-label','Date in '+Y);$('gl').setAttribute('aria-label',`3D globe at night with an airliner flying each ${Y} route in date order`);
+grp.traverse(o=>{if(o.geometry){o.geometry.dispose();o.material.dispose()}});grp.clear();dots={};SEG=N>120?50:120;
+// arcs: great circles lifted off the surface; repeat routes fan out so each stays visible
+const seen={};
+F.forEach(f=>{const p=ll(A[f.a][1],A[f.a][2]),q=ll(A[f.b][1],A[f.b][2]),an=p.angleTo(q),key=[f.a,f.b].sort().join(),k=seen[key]=(seen[key]||0)+1,off=(k%2?1:-1)*Math.min(8,Math.floor(k/2))*.055*an*(f.a<f.b?1:-1),nr=p.clone().cross(q).normalize(),pts=[];
+f.ang=an;f.mi=an*3958.8;f.dur=(1.5+f.mi/2300)/2;
+for(let s=0;s<=80;s++){const t=s/80,u=Math.sin(Math.PI*t);pts.push(p.clone().multiplyScalar(Math.sin((1-t)*an)).add(q.clone().multiplyScalar(Math.sin(t*an))).normalize().addScaledVector(nr,off*u).normalize().multiplyScalar(1.0015+(.012+an*.13)*Math.pow(u,.8)))}
+f.cv=new T.CatmullRomCurve3(pts);
+const c=new T.Color(f.w?'#ff9b57':'#62c6ff'),mk=r=>{const m=new T.Mesh(new T.TubeGeometry(f.cv,SEG,r,6),new T.MeshBasicMaterial({color:c,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));m.visible=false;grp.add(m);return m};
+f.k=mk(.0014);f.gl=mk(.005)});
+const tot=F.reduce((s,f)=>s+f.dur+.3,0),fast=Math.min(1,90/tot);gap=.3*fast;F.forEach(f=>f.dur*=fast);
+for(const c of new Set(F.flatMap(f=>[f.a,f.b]))){const w=o=>new T.MeshBasicMaterial({color:'#fff',transparent:true,opacity:o}),m=new T.Mesh(new T.CircleGeometry(1,28),w(1)),p=ll(A[c][1],A[c][2],1.0022);m.position.copy(p);m.lookAt(p.clone().multiplyScalar(2));m.visible=false;m.ring=new T.Mesh(new T.RingGeometry(1.7,2.1,36),w(.7));m.add(m.ring);grp.add(m);dots[c]=m}
+if(!keep){pos=0;hold=.35;scrub=null;yaw=pit=0;run=!still}mark=F[0].n;size();snap()}
+// airliner, nose along +z, up +y, about 2 units long
+const jet=new T.Group();jet.visible=false;jet.matrixAutoUpdate=false;sc.add(jet);{
+const mt=(color,shininess)=>new T.MeshPhongMaterial({color,shininess,specular:'#6f7f8c',side:2}),w=mt('#f3f7fa',70),d=mt('#1f4668',60),g=mt('#b9c6d1',50),k=mt('#101820',90);
+const add=(geo,m,x=0,y=0,z=0,rx=0,ry=0)=>{const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.rotation.set(rx,ry,0);jet.add(o);return o};
+const slab=(pts,depth)=>new T.ExtrudeGeometry(new T.Shape(pts.map(p=>new T.Vector2(...p))),{depth,bevelEnabled:true,bevelSize:.006,bevelThickness:.006,bevelSegments:2}),h=Math.PI/2;
+add(new T.LatheGeometry([[0,-1],[.025,-.98],[.05,-.85],[.085,-.62],[.106,-.4],[.11,-.1],[.11,.62],[.103,.76],[.085,.87],[.055,.955],[.025,.99],[0,1]].map(p=>new T.Vector2(...p)),28),w,0,0,0,h);
+for(const s of[1,-1]){
+add(slab([[.08*s,.3],[.36*s,.06],[s,-.42],[s,-.53],[.4*s,-.25],[.08*s,-.23]],.016),g,0,-.03,0,h);
+add(slab([[.03*s,-.74],[.37*s,-.93],[.37*s,-1],[.03*s,-.92]],.01),g,0,.03,0,h);
+add(slab([[-.42,0],[-.53,0],[-.6,.13],[-.55,.13]],.008),d,s,-.03,0,0,-h);
+add(new T.CylinderGeometry(.058,.042,.24,20),d,.36*s,-.095,.1,h);
+add(new T.CylinderGeometry(.05,.05,.004,20),k,.36*s,-.095,.222,h)}
+add(slab([[-.66,.06],[-.9,.4],[-1.02,.4],[-.95,.05]],.014),d,.007,0,0,0,-h);
+add(new T.SphereGeometry(.06,16,10),k,0,.052,.875).scale.set(1.05,.42,.85)}
+const at=(i,s)=>F[i].cv.getPoint(Math.min(1,Math.max(0,s)));
+const cur=()=>{const i=Math.min(N-1,Math.floor(pos));return[i,Math.min(1,pos-i)]};
+function goal(){const[i,t]=cur(),f=F[i],far=Math.min(1,f.ang/1.7)**.7,narrow=Math.max(1,1/open);
+return[at(i,mix(mix(.5,ease(t),.25),ease(t),far)).normalize(),mix(.64+f.ang*.95,2.3,far)*mix(1,narrow,.85),mix(.6,.16,far)]}
+function snap(){[cam,dist,tilt]=goal()}
+function step(dt){
+if(run){if(hold>0)hold-=dt*sp;else{const i=Math.min(N-1,Math.floor(pos)),n=pos+dt*sp/F[i].dur;if(n>=i+1){pos=i+1;hold=gap;if(pos>=N)run=false}else pos=n}}
+{const n=F[cur()[0]].n;if(run)scrub=null;mark=scrub===null?mix(mark,n,still?1:1-Math.exp(-dt*9*Math.max(1,sp))):scrub}
+if(still)return snap();
+const[c,d,tl]=goal(),e=1-Math.exp(-dt*3.4*Math.max(1,sp));
+cam.applyQuaternion(new T.Quaternion().slerp(new T.Quaternion().setFromUnitVectors(cam,c),e)).normalize();dist=mix(dist,d,e);tilt=mix(tilt,tl,e);
+if(run&&!drag){const z=Math.exp(-dt*1.2);yaw*=z;pit*=z}}
+const tx=(id,v)=>{const e=$(id);if(e.textContent!==v)e.textContent=v};
+function globe(i,t,f,s){
+const n=ll(Math.atan2(-cam.z,cam.x)/rad+yaw,Math.max(-80,Math.min(84,Math.asin(cam.y)/rad+pit))),east=V(0,1,0).cross(n).normalize(),nor=n.clone().cross(east),d=Math.max(.35,Math.min(6,dist*zoom));
+cm.position.copy(n).addScaledVector(n,d*Math.cos(tilt)).addScaledVector(nor,-d*Math.sin(tilt));cm.up.copy(nor);cm.lookAt(n);cm.updateMatrixWorld();
+sun.position.copy(cm.position).addScaledVector(east,-1.5).addScaledVector(n,2);sun.target.position.copy(n);
+const vis=new Set([f.a,f.b]);
+F.forEach((x,k)=>{const now=k===i,v=k<i||(now&&s>.003);x.k.visible=x.gl.visible=v;if(!v)return;if(!now){vis.add(x.a);vis.add(x.b)}const c=now?Math.floor(s*SEG)*36:1e9;x.k.geometry.setDrawRange(0,c);x.gl.geometry.setDrawRange(0,c);x.k.material.opacity=now||x.w?1:.45;x.gl.material.opacity=now?.32:x.w?.2:.06});
+for(const c in dots){const m=dots[c],on=c===f.a||c===f.b;m.visible=vis.has(c);m.ring.visible=on;m.scale.setScalar(cm.position.distanceTo(m.position)*(on?3.6:2.2)*.63/H)}
+const p=at(i,s),h=Math.min(s,.985),fw=at(i,h+.015).sub(at(i,h)).normalize(),rt=p.clone().cross(fw).normalize(),up=fw.clone().cross(rt).normalize(),z=cm.position.distanceTo(p)*(W<=1020?32:38)*.63/H*(.85+.25*Math.sin(Math.PI*s));
+jet.matrix.makeBasis(rt,up,fw).scale(V(z,z,z)).setPosition(p.addScaledVector(up,z*.2));jet.visible=true;
+R3.render(sc,cm);
+const pa=dots[f.a].position,pb=dots[f.b].position,sa=pa.clone().project(cm),sb=pb.clone().project(cm);
+[[$('la'),pa,sa,sa.y<sb.y,f.a],[$('lb'),pb,sb,sb.y<=sa.y,f.b]].forEach(([el,w,q,below,c])=>{const ok=w.clone().normalize().dot(cm.position.clone().sub(w))>.02;el.hidden=!ok;if(!ok)return;if(el.dataset.c!==c){el.dataset.c=c;el.innerHTML=`${esc(A[c][0])}<span>${esc(c)}</span>`}const hw=el.offsetWidth/2,x=Math.max(hw+10,Math.min(W-hw-10,(q.x+1)/2*W)),y=(1-q.y)/2*H;el.style.transform=`translate(${x}px,${y}px) translate(-50%,${below?'20px':'calc(-100% - 20px)'})`})}
+function draw(){
+const[i,t]=cur(),f=F[i],s=ease(t);
+if(ready)globe(i,t,f,s);
+tx('air',f.no);tx('day',f.d+(f.w?', work':''));tx('ca',f.a);tx('cb',f.b);tx('na',A[f.a][0]);tx('nb',A[f.b][0]);tx('ta',f.dep||Math.round(f.mi).toLocaleString('en-US')+' miles');tx('tb',f.arr||'');
+$('card').style.setProperty('--c',f.w?'var(--work)':'var(--sky)');$('pf').style.width=$('pi').style.left=s*100+'%';
+let mi=f.mi*s;const ap=new Set([f.a]);if(t>=1)ap.add(f.b);for(let k=0;k<i;k++){mi+=F[k].mi;ap.add(F[k].a);ap.add(F[k].b)}
+tx('s1',''+(i+1));tx('s2',Math.round(mi).toLocaleString('en-US'));tx('s3',''+ap.size);
+const dy=scrub===null?mark:scrub;$('now').style.left=dy*100/L+'%';$('now').style.setProperty('--sx',dy>345?'-88%':dy<20?'-12%':'-50%');
+tx('hd',f.d);
+if(run)$('bar').value=dy;$('bar').setAttribute('aria-valuetext',`${f.d}, ${A[f.a][0]} to ${A[f.b][0]}`);
+trips.forEach((x,k)=>{const on=i>=x.i&&i<=x.e,dn=pos>=x.i,r=rows[k];r.classList.toggle('done',dn);bars[k].classList.toggle('done',dn);if(on===r.classList.contains('on'))return;r.classList.toggle('on',on);if(on){r.setAttribute('aria-current','true');$('list').scrollTop=r.offsetTop-$('list').offsetTop-$('list').clientHeight/2+24}else r.removeAttribute('aria-current')});
+$('pp').setAttribute('d',run?'M7 5h3.600v14H7zM13.400 5H17v14h-3.600z':pos>=N?'M12 5V1.500L6.500 6.500 12 11.500V7.500a5 5 0 1 1-5 5H4.500A7.500 7.500 0 1 0 12 5z':'M8 5l11.500 7L8 19z');$('play').setAttribute('aria-label',run?'Pause':pos>=N?'Replay':'Play')}
+function size(){W=innerWidth;H=innerHeight;const nar=W<=1020,dk=$('dock').offsetHeight,ch=$('card').offsetHeight;document.documentElement.style.setProperty('--dock',dk+'px');
+open=nar?W/Math.max(200,H-dk-ch-56):(W-640)/(H-170);cm.aspect=W/H;
+// frame the globe in the space the panels leave free
+const free=nar?H-dk-ch:H-156;cm.fov=2*Math.atan(Math.tan(17.5*rad)*H/free)/rad;cm.setViewOffset(W,H,0,(H-free)/2-(nar?24:0),W,H);
+if(R3){R3.setPixelRatio(Math.min(2.5,devicePixelRatio||1));R3.setSize(W,H,false)}}
+const go=(p,play)=>{pos=Math.max(0,Math.min(N,p));hold=.35;yaw=pit=0;scrub=null;if(play!==undefined)run=play};
+const toggle=()=>{if(pos>=N)go(0,true);else run=!run};
+$('play').onclick=toggle;$('prev').onclick=()=>go(Math.ceil(pos)-1);$('next').onclick=()=>go(Math.min(N-1,Math.floor(pos)+1));
+$('speed').onclick=()=>{sp=sp===1?2:sp===2?.5:1;$('speed').textContent=sp===.5?'½×':sp+'×'};
+$('bar').oninput=e=>{const v=+e.target.value;let i=0;while(i<N-1&&F[i+1].n<=v)i++;const n=i<N-1?F[i+1].n:L;go(i+Math.max(0,Math.min(i<N-1?.999:1,(v-F[i].n)/(n-F[i].n))),false);hold=0;scrub=v};
+$('list').onclick=e=>{const b=e.target.closest('button');if(b){go(trips[b.dataset.k].i,true);$('side').classList.remove('show')}};
+$('open').onclick=()=>{$('side').classList.add('show');$('close').focus()};$('close').onclick=()=>{$('side').classList.remove('show');$('open').focus()};
+addEventListener('keydown',e=>{if(e.key==='Escape')$('side').classList.remove('show');if(e.key===' '&&!$('ed').open&&!e.target.closest('button,input,select,textarea,summary')){e.preventDefault();toggle()}});
+const pt=new Map(),gl=$('gl'),zm=k=>zoom=Math.max(.45,Math.min(2.5,zoom*k));let pin=0;
+gl.onpointerdown=e=>{gl.setPointerCapture(e.pointerId);pt.set(e.pointerId,[e.clientX,e.clientY]);drag=true;pin=0};
+gl.onpointermove=e=>{const o=pt.get(e.pointerId);if(!o)return;if(pt.size===1){const k=dist*zoom*38/H;yaw-=(e.clientX-o[0])*k;pit+=(e.clientY-o[1])*k}pt.set(e.pointerId,[e.clientX,e.clientY]);if(pt.size===2){const[a,b]=[...pt.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pin)zm(pin/d);pin=d}};
+gl.onpointerup=gl.onpointercancel=e=>{pt.delete(e.pointerId);pin=0;drag=pt.size>0};
+gl.addEventListener('wheel',e=>{e.preventDefault();zm(Math.exp(e.deltaY*.001))},{passive:false});
+function tick(n){const dt=Math.min(.05,(n-last)/1000||0);last=n;if(!window.__cap){if(ready||!R3)step(dt);draw()}requestAnimationFrame(tick)}
+window.__frame=dt=>{run=pos<N;step(dt);draw();return pos>=N};
+function lines(m,c,o){const a=[];for(const l of m.coordinates)for(let i=1;i<l.length;i++){const p=ll(...l[i-1],1.0012),q=ll(...l[i],1.0012);a.push(p.x,p.y,p.z,q.x,q.y,q.z)}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(a,3));sc.add(new T.LineSegments(g,new T.LineBasicMaterial({color:c,transparent:true,opacity:o})))}
+const js=u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()});
+$('mon').innerHTML=MON.map(m=>`<span>${m[0]}<u>${m.slice(1)}</u></span>`).join('');
+addEventListener('resize',()=>{size();if(N)draw()});
+// ---- editor: flights live only in this browser ----
+const KEY='flight-replay-v1',COL=['date','from','to','flight','departs','arrives','type','trip'];
+const save=()=>{try{mine&&mine.length?localStorage.setItem(KEY,JSON.stringify(mine)):localStorage.removeItem(KEY);saveOk=true}catch(e){saveOk=false}};
+const code=s=>{s=s.trim();const u=s.toUpperCase();if(A[u])return u;const m=u.match(/\(([A-Z0-9]{3})\)/);if(m&&A[m[1]])return m[1];const h=Object.keys(A).filter(k=>A[k][0].toUpperCase()===u);const g=h.filter(k=>A[k][4]);return h.length===1?h[0]:g.length===1?g[0]:''};
+const iso=(y,m,d)=>{const t=new Date(Date.UTC(y,m-1,d));return y>1949&&y<2100&&t.getUTCMonth()===m-1&&t.getUTCDate()===d?t.toISOString().slice(0,10):''};
+function parse(text){
+const raw=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>!/^\s*```/.test(l)).join('\n'),h0=raw.split('\n').find(l=>/date/i.test(l)&&/from|origin/i.test(l))||'',sep=['\t','|',';',','].map(c=>[c,h0.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
+const tab=[];let r=[],c='',q=false,ln=1,st=1;const end=()=>{r.push(c.trim());c=''},row=()=>{end();if(r.some(x=>x))tab.push([r,st]);r=[]};
+for(let i=0;i<raw.length;i++){const x=raw[i];if(q){if(x==='"'){if(raw[i+1]==='"'){c+='"';i++}else q=false}else{c+=x;if(x==='\n')ln++}}else if(x==='"'&&!c.trim()){q=true;c=''}else if(x===sep)end();else if(x==='\n'){row();st=++ln}else c+=x}row();
+const al={date:/^(departure |local )?date$/,from:/^(from|origin|departure airport)$/,to:/^(to|destination|arrival airport)$/,flight:/^(flight|flight ?(no\.?|number|#)|airline)$/,departs:/^(departs?|departure( time)?|dep)$/,arrives:/^(arrives?|arrival( time)?|arr)$/,type:/^(type|purpose)$/,trip:/^(trip|trip name)$/};
+const hi=tab.findIndex(([x])=>{const l=x.map(s=>s.toLowerCase());return l.some(s=>al.date.test(s))&&l.some(s=>al.from.test(s))&&l.some(s=>al.to.test(s))});
+if(hi<0)return{ok:[],bad:['The first row needs columns named date, from and to.'],note:''};
+const ix={};COL.forEach(k=>ix[k]=tab[hi][0].findIndex(s=>al[k].test(s.toLowerCase())));
+const body=tab.slice(hi+1).filter(([x])=>!x.every(s=>/^:?-*:?$/.test(s))),sl=body.map(([x])=>(x[ix.date]||'').match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})$/)).filter(Boolean);
+const mdy=sl.some(m=>+m[2]>12)?true:sl.some(m=>+m[1]>12)?false:/^en-US/i.test(navigator.language||'');
+const day=s=>{let m;if(m=s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/))return iso(+m[1],+m[2],+m[3]);if(m=s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})$/))return mdy?iso(+m[3],+m[1],+m[2]):iso(+m[3],+m[2],+m[1]);const mo=x=>MON.findIndex(k=>k.toLowerCase()===x.slice(0,3).toLowerCase())+1;if(m=s.match(/^([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})$/))return iso(+m[3],mo(m[1]),+m[2]);if(m=s.match(/^(\d{1,2}) ([A-Za-z]{3,9})\.? (\d{4})$/))return iso(+m[3],mo(m[2]),+m[1]);return''};
+const ok=[],bad=[];for(const[x,at]of body){const g=k=>ix[k]<0?'':(x[ix[k]]||'').slice(0,80),d=day(g('date')),a=code(g('from')),b=code(g('to'));
+const e=!d?`the date "${g('date')}" isn't clear. Write it like 2026-03-08.`:!a||!b?`"${a?g('to'):g('from')}" isn't an airport code I know. Use three letters, such as ORD.`:a===b?'it leaves from and lands at the same airport.':'';
+if(e)bad.push(`Line ${at}: ${e}`);else ok.push({date:d,from:a,to:b,flight:g('flight'),departs:g('departs'),arrives:g('arrives'),type:/^(w|work|business)/i.test(g('type'))?'work':'personal',trip:g('trip')})}
+return{ok,bad,note:sl.length?`Dates like ${sl[0][0]} were read as ${mdy?'month first':'day first'}.`:''}}
+const csv=l=>[COL.join(',')].concat(l.map(f=>COL.map(k=>{const v=f[k]||'';return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(','))).join('\n');
+async function copy(text,btn){const t=btn.textContent;let ok=true;try{await navigator.clipboard.writeText(text)}catch(e){const a=document.createElement('textarea');a.value=text;$('ed').append(a);a.select();try{ok=document.execCommand('copy')}catch(x){ok=false}a.remove()}btn.textContent=ok?'Copied':'Select the text to copy it';setTimeout(()=>btn.textContent=t,1800)}
+let ei=-1,undo=null,ch=false,got=null,was=false;
+function show(){const l=mine=mine?order(mine):null;$('fn').textContent=l?`${l.length} flight${l.length===1?'':'s'}, ${saveOk?'saved only in this browser.':'but this browser won\u2019t save them. Copy the spreadsheet before you leave.'}`:'You\u2019re looking at sample flights. Add your first one and the samples go away. Your flights are saved only in this browser.';
+$('fl').innerHTML=l?l.map((f,i)=>`<div class="fr${i===ei?' on':''}"><span>${MON[+f.date.slice(5,7)-1]} ${+f.date.slice(8)}, ${f.date.slice(0,4)}</span><b>${f.from} to ${f.to}</b><em>${esc(f.flight||A[f.from][0]+' to '+A[f.to][0])}${f.type==='work'?', work':''}</em><button class="btn" data-e="${i}" aria-label="Edit ${f.from} to ${f.to}, ${f.date}">Edit</button><button class="btn" data-d="${i}" aria-label="Remove ${f.from} to ${f.to}, ${f.date}">Remove</button></div>`).join(''):'';$('fx').hidden=!l&&!undo;for(const k of['cc','dl','cl'])$(k).hidden=!l;if(window.top!==window)$('dl').hidden=true}
+const reset=()=>{ei=-1;$('ff').reset();$('fah').textContent=$('fbh').textContent=$('fe').textContent='';$('fs').textContent='Add flight';$('fc').hidden=true};
+const set=(l,m)=>{undo=mine;mine=l&&l.length?l:null;ch=true;save();$('fm').textContent=m||'';if(m){const b=document.createElement('button');b.className='btn';b.textContent='Undo';b.onclick=()=>{mine=undo;undo=null;save();$('fm').textContent='';reset();show()};$('fm').append(' ',b)}show();if(!m)undo=null};
+const tabTo=t=>{document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));document.querySelectorAll('[data-p]').forEach(s=>s.hidden=s.dataset.p!==t);document.querySelector('.ebody').scrollTop=0};
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>tabTo(b.dataset.t));
+document.querySelectorAll('.edb').forEach(b=>b.onclick=()=>{was=run;run=false;ch=false;$('side').classList.remove('show');reset();show();$('ed').showModal()});
+$('edx').onclick=()=>$('ed').close();$('ed').addEventListener('close',()=>{if(ch){const y=mine?+order(mine)[mine.length-1].date.slice(0,4):0;build(mine&&mine.some(f=>+f.date.slice(0,4)===Y)&&Y||y)}else run=was});
+for(const[k,h]of[['fa','fah'],['fb','fbh']])$(k).oninput=e=>{const v=e.target.value.trim().toLowerCase(),c=code(v);$(h).textContent=c?A[c][0]+' ('+c+')':'';$('apl').innerHTML=v.length>1?Object.keys(A).filter(x=>x.toLowerCase().startsWith(v)||A[x][0].toLowerCase().startsWith(v)).slice(0,12).map(x=>`<option value="${x}">${esc(A[x][0]+', '+A[x][3])}</option>`).join(''):''};
+$('ff').onsubmit=e=>{e.preventDefault();const d=$('fd').value,a=code($('fa').value),b=code($('fb').value),er=!/^\d{4}-\d\d-\d\d$/.test(d)||!iso(...d.split('-').map(Number))?['fd','Pick the date of the flight.']:!a?['fa','Choose the airport you left from. If a city has several, use the three-letter code.']:!b?['fb','Choose the airport you landed at. If a city has several, use the three-letter code.']:a===b?['fb','The two airports are the same.']:null;
+if(er){$('fe').textContent=er[1];$(er[0]).focus();return}
+const f={date:d,from:a,to:b,flight:$('fn1').value.trim(),departs:$('fdep').value.trim(),arrives:$('farr').value.trim(),type:$('fty').value,trip:$('ftr').value.trim()},l=mine?[...mine]:[];if(ei>=0)l[ei]=f;else l.push(f);const nx=ei<0;reset();if(nx){$('fd').value=d;$('fa').value=b;$('fah').textContent=A[b][0]+' ('+b+')'}set(l);$('fb').focus()};
+$('fc').onclick=()=>{reset();show()};
+$('fl').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.d){const f=mine[b.dataset.d];reset();set(mine.filter((x,i)=>i!==+b.dataset.d),`Removed ${f.from} to ${f.to}.`)}else{ei=+b.dataset.e;const f=mine[ei];$('fd').value=f.date;$('fa').value=f.from;$('fb').value=f.to;$('fn1').value=f.flight||'';$('fdep').value=f.departs||'';$('farr').value=f.arrives||'';$('fty').value=f.type||'personal';$('ftr').value=f.trip||'';document.querySelector('#ff details').open=true;$('fs').textContent='Save changes';$('fc').hidden=false;show();$('ff').scrollIntoView();$('fd').focus()}};
+$('cc').onclick=e=>copy(csv(mine),e.target);$('cl').onclick=()=>{reset();set(null,'Removed all flights.')};
+$('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv(mine)],{type:'text/csv'}));a.download='my-flights.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3)};
+const check=()=>{const v=$('imp').value;got=v.trim()?parse(v):null;$('ia').hidden=!got||!got.ok.length;$('im').hidden=!mine;$('ip').textContent=mine?'Replace my flights':'Use these flights';$('ir').innerHTML=got?`<p><b>${got.ok.length} flight${got.ok.length===1?'':'s'} ready${got.bad.length?', '+got.bad.length+' skipped':''}</b> ${esc(got.note)}</p>`+(got.bad.length?'<ul>'+got.bad.slice(0,20).map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':''):''};
+$('imp').oninput=check;$('fi').onchange=async e=>{const f=e.target.files[0];if(f){$('imp').value=await f.text();check();e.target.value=''}};
+const use=l=>{const n=l.length;reset();set(l,`Your list now has ${n} flight${n===1?'':'s'}.`);$('imp').value='';check();tabTo('f')};
+$('ip').onclick=()=>use(got.ok);$('im').onclick=()=>{const k=f=>[f.date,f.from,f.to,(f.flight||'').toLowerCase()].join(),h=new Set(mine.map(k));use(mine.concat(got.ok.filter(f=>!h.has(k(f))&&h.add(k(f)))))};
+$('pr').innerHTML=PROMPTS.map((p,i)=>`<article><div><h3>${esc(p[0])}</h3><button class="btn" data-c="${i}">Copy prompt</button></div><p>${esc(p[1])}</p><pre tabindex="0">${esc(p[2])}</pre></article>`).join('');$('ti').innerHTML=TIPS.map(t=>`<li>${esc(t)}</li>`).join('');
+$('pr').onclick=e=>{const b=e.target.closest('[data-c]');if(b)copy(PROMPTS[b.dataset.c][2],b)};
+document.querySelectorAll('.yr').forEach(s=>s.onchange=()=>build(+s.value));
+js('assets/airports.json').then(a=>{A=a;try{const v=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(v)){const ok=v.filter(f=>f&&A[f.from]&&A[f.to]&&/^\d{4}-\d\d-\d\d$/.test(f.date));if(ok.length)mine=ok}}catch(e){saveOk=false}
+build();draw();requestAnimationFrame(tick);
+if(R3)Promise.all([new Promise((y,n)=>new T.TextureLoader().load('assets/earth.jpg',y,undefined,n)),js('assets/world50.json'),js('assets/states.json')]).then(([tex,w,us])=>{
+tex.anisotropy=R3.capabilities.getMaxAnisotropy();
+const vs='varying vec2 u;varying vec3 p;void main(){u=uv;p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
+sc.add(new T.Mesh(new T.SphereGeometry(1,192,128),new T.ShaderMaterial({uniforms:{m:{value:tex}},vertexShader:vs,fragmentShader:'uniform sampler2D m;varying vec2 u;varying vec3 p;void main(){vec3 v=normalize(cameraPosition-p);float f=1.-max(dot(v,normalize(p)),0.);vec3 c=texture2D(m,u).rgb*1.3*(1.-.45*f)+vec3(.16,.42,.72)*pow(f,3.2)*.85;gl_FragColor=vec4(c,1.);}'})));
+sc.add(new T.Mesh(new T.SphereGeometry(1.14,96,64),new T.ShaderMaterial({side:T.BackSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending,vertexShader:vs,fragmentShader:'varying vec3 p;void main(){vec3 d=normalize(p-cameraPosition);float a=clamp((1.14-length(cross(cameraPosition,d)))/.14,0.,1.);gl_FragColor=vec4(vec3(.22,.55,.95)*pow(a,3.4)*.9,1.);}'})));
+lines(topojson.mesh(w,w.objects.countries),'#7fa6c4',.5);lines(topojson.mesh(us,us.objects.states,(a,b)=>a!==b),'#7fa6c4',.26);
+const st=[],co=[];let sd=7;const rn=()=>(sd=sd*16807%2147483647)/2147483647;for(let i=0;i<1600;i++){const z=rn()*2-1,a=rn()*6.283,r=Math.sqrt(1-z*z),b=.15+rn()**4*.8;st.push(r*Math.cos(a)*30,z*30,r*Math.sin(a)*30);co.push(b,b,b*1.1)}
+const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(st,3));g.setAttribute('color',new T.Float32BufferAttribute(co,3));sc.add(new T.Points(g,new T.PointsMaterial({size:1.6,sizeAttenuation:false,vertexColors:true})));
+$('msg').hidden=true;ready=true;size();window.__ready=true}).catch(()=>{$('msg').textContent='The globe could not load. Refresh to try again.'});
+}).catch(()=>{$('msg').textContent='The airport list could not load. Refresh to try again.'});
+if(document.fonts)document.fonts.ready.then(size);
+}
+</script>
+</body>
+</html>
